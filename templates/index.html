@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Фильтр видео по обнаружению человека</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            padding: 20px;
+            border-radius: 5px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+        }
+        h1 {
+            text-align: center;
+            color: #333;
+            margin-bottom: 20px;
+        }
+        .form-group {
+            margin-bottom: 15px;
+        }
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+        }
+        input[type="file"] {
+            width: 100%;
+            padding: 8px;
+            border: 1px solid #ddd;
+            border-radius: 3px;
+        }
+        .slider-container {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        input[type="range"] {
+            flex: 1;
+        }
+        .value {
+            min-width: 40px;
+            text-align: center;
+            font-weight: bold;
+        }
+        button {
+            padding: 12px;
+            background: #007bff;
+            color: white;
+            border: none;
+            border-radius: 3px;
+            font-size: 16px;
+            cursor: pointer;
+            margin: 5px;
+        }
+        button:disabled {
+            background: #6c757d;
+            cursor: not-allowed;
+        }
+        .progress {
+            margin: 20px 0;
+            display: none;
+        }
+        .progress-bar {
+            width: 100%;
+            height: 20px;
+            background: #e9ecef;
+            border-radius: 3px;
+            overflow: hidden;
+        }
+        .progress-fill {
+            height: 100%;
+            background: #28a745;
+            width: 0%;
+            transition: width 0.3s;
+        }
+        .results {
+            margin-top: 20px;
+            padding: 15px;
+            background: #f8f9fa;
+            border-radius: 3px;
+            display: none;
+        }
+        .error {
+            background: #f8d7da;
+            color: #721c24;
+            padding: 10px;
+            border-radius: 3px;
+            margin: 10px 0;
+            display: none;
+        }
+        .status {
+            background: #e2e3e5;
+            padding: 10px;
+            border-radius: 3px;
+            margin-bottom: 15px;
+            text-align: center;
+            font-size: 14px;
+        }
+        .download-link {
+            display: inline-block;
+            margin-top: 10px;
+            padding: 8px 15px;
+            background: #28a745;
+            color: white;
+            text-decoration: none;
+            border-radius: 3px;
+        }
+        .preview-section {
+            margin: 20px 0;
+            padding: 15px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            display: none;
+        }
+        .preview-container {
+            display: flex;
+            gap: 20px;
+            margin: 15px 0;
+        }
+        .preview-box {
+            flex: 1;
+            text-align: center;
+        }
+        .preview-label {
+            font-weight: bold;
+            margin-bottom: 10px;
+            font-size: 16px;
+        }
+        .video-player {
+            width: 100%;
+            max-width: 500px;
+            height: 300px;
+            border: 1px solid #ccc;
+            border-radius: 3px;
+            background: #000;
+        }
+        .video-controls {
+            margin-top: 10px;
+            display: flex;
+            gap: 10px;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+        .comparison-section {
+            text-align: center;
+            margin: 20px 0;
+        }
+        .video-info {
+            margin-top: 10px;
+            font-size: 12px;
+            color: #666;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Фильтр видео по обнаружению человека</h1>
+
+        <div class="status">
+            Сделано при помощи YOLO | Статус: <span id="statusText">Готов к работе</span>
+        </div>
+
+        <form id="uploadForm">
+            <div class="form-group">
+                <label for="videoFile">Видео файл:</label>
+                <input type="file" id="videoFile" accept=".mp4,.avi,.mov,.mkv" required>
+            </div>
+
+            <div class="form-group">
+                <label>Порог уверенности: <span class="value" id="thresholdValue">0.5</span></label>
+                <div class="slider-container">
+                    <input type="range" id="threshold" min="0.1" max="1.0" step="0.1" value="0.5">
+                </div>
+                <small>Чем выше значение, тем строже фильтрация</small>
+            </div>
+
+            <div class="form-group">
+                <label>Минимальный размер человека: <span class="value" id="minSizeValue">0.1</span></label>
+                <div class="slider-container">
+                    <input type="range" id="minSize" min="0.01" max="0.5" step="0.01" value="0.1">
+                </div>
+                <small>Относительно размера кадра (0.01 = 1%)</small>
+            </div>
+
+            <button type="submit" id="processBtn">Начать обработку</button>
+        </form>
+
+        <div class="progress" id="progressSection">
+            <h3>Прогресс обработки:</h3>
+            <div class="progress-bar">
+                <div class="progress-fill" id="progressFill"></div>
+            </div>
+            <div id="progressText">0% (0/0 кадров)</div>
+        </div>
+
+        <div class="error" id="errorAlert"></div>
+
+        <div class="preview-section" id="previewSection">
+            <h3>Предпросмотр результата:</h3>
+
+            <div class="preview-container">
+                <div class="preview-box">
+                    <div class="preview-label">Оригинальное видео</div>
+                    <video id="originalVideo" class="video-player" controls>
+                        Ваш браузер не поддерживает видео тег.
+                    </video>
+                    <div class="video-info" id="originalInfo"></div>
+                    <div class="video-controls">
+                        <button onclick="playPause('originalVideo')">▶️ Воспроизвести/Пауза</button>
+                        <button onclick="restartVideo('originalVideo')">⏮️ Перезапустить</button>
+                    </div>
+                </div>
+                <div class="preview-box">
+                    <div class="preview-label">Обработанное видео</div>
+                    <video id="processedVideo" class="video-player" controls>
+                        Ваш браузер не поддерживает видео тег.
+                    </video>
+                    <div class="video-info" id="processedInfo"></div>
+                    <div class="video-controls">
+                        <button onclick="playPause('processedVideo')">▶️ Воспроизвести/Пауза</button>
+                        <button onclick="restartVideo('processedVideo')">⏮️ Перезапустить</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="comparison-section">
+                <button onclick="syncVideos()">🔄 Синхронизировать видео</button>
+                <button onclick="playBoth()">▶️ Воспроизвести оба</button>
+                <button onclick="pauseBoth()">⏸️ Остановить оба</button>
+            </div>
+        </div>
+
+        <div class="results" id="resultsSection">
+            <h3>Результаты обработки:</h3>
+            <div id="resultsContent"></div>
+            <a href="#" class="download-link" id="downloadBtn" style="display: none;">Скачать результат</a>
+        </div>
+    </div>
+
+    <script>
+        let currentTaskId = null;
+        let currentFilename = null;
+        let processedFilename = null;
+
+        // Обновление значений слайдеров
+        document.getElementById('threshold').addEventListener('input', function() {
+            document.getElementById('thresholdValue').textContent = this.value;
+        });
+
+        document.getElementById('minSize').addEventListener('input', function() {
+            document.getElementById('minSizeValue').textContent = this.value;
+        });
+
+        // Обработка формы
+        document.getElementById('uploadForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+
+            const fileInput = document.getElementById('videoFile');
+            if (!fileInput.files[0]) {
+                showError('Выберите видео файл');
+                return;
+            }
+
+            const formData = new FormData();
+            formData.append('video', fileInput.files[0]);
+            formData.append('threshold', document.getElementById('threshold').value);
+            formData.append('min_size', document.getElementById('minSize').value);
+
+            const processBtn = document.getElementById('processBtn');
+            processBtn.disabled = true;
+            processBtn.textContent = 'Обработка...';
+
+            // Показать прогресс, скрыть ошибки и результаты
+            document.getElementById('progressSection').style.display = 'block';
+            document.getElementById('errorAlert').style.display = 'none';
+            document.getElementById('resultsSection').style.display = 'none';
+            document.getElementById('previewSection').style.display = 'none';
+            document.getElementById('downloadBtn').style.display = 'none';
+
+            try {
+                const response = await fetch('/upload', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                const data = await response.json();
+
+                if (data.error) {
+                    throw new Error(data.error);
+                }
+
+                currentTaskId = data.task_id;
+                currentFilename = data.filename;
+
+                document.getElementById('statusText').textContent = 'Обработка...';
+                startProgressMonitoring(data.task_id);
+
+            } catch (error) {
+                showError(error.message);
+                processBtn.disabled = false;
+                processBtn.textContent = 'Начать обработку';
+            }
+        });
+
+        // Мониторинг прогресса
+        function startProgressMonitoring(taskId) {
+            const interval = setInterval(async () => {
+                try {
+                    const response = await fetch(`/progress/${taskId}`);
+                    const data = await response.json();
+
+                    if (data.error) {
+                        throw new Error(data.error);
+                    }
+
+                    const progress = data.progress || 0;
+                    document.getElementById('progressFill').style.width = progress + '%';
+                    document.getElementById('progressText').textContent =
+                        `${progress.toFixed(1)}% (${data.processed}/${data.total} кадров)`;
+
+                    if (data.status === 'completed') {
+                        clearInterval(interval);
+                        document.getElementById('statusText').textContent = 'Обработка завершена';
+                        await showResults(taskId);
+                        await showVideoPreviews();
+                    } else if (data.status === 'error') {
+                        throw new Error(data.error || 'Произошла ошибка при обработке');
+                    }
+
+                } catch (error) {
+                    clearInterval(interval);
+                    showError(error.message);
+                    document.getElementById('statusText').textContent = 'Ошибка';
+
+                    const processBtn = document.getElementById('processBtn');
+                    processBtn.disabled = false;
+                    processBtn.textContent = 'Начать обработку';
+                }
+            }, 1000);
+        }
+
+        // Показать видео предпросмотры
+        async function showVideoPreviews() {
+            if (!currentTaskId || !currentFilename) return;
+
+            try {
+                console.log('Загрузка видео предпросмотров...');
+
+                const originalVideo = document.getElementById('originalVideo');
+                const processedVideo = document.getElementById('processedVideo');
+
+                // ИСПРАВЛЕНО: используем правильные URL
+                const originalVideoUrl = `/uploads/${currentFilename}`;
+                const processedVideoUrl = `/processed/${processedFilename}`;
+
+                console.log('URL оригинального видео:', originalVideoUrl);
+                console.log('URL обработанного видео:', processedVideoUrl);
+
+                // Проверяем доступность видеофайлов
+                console.log('Проверка доступности видеофайлов...');
+
+                const checkOriginal = await fetch(originalVideoUrl);
+                console.log('Статус оригинального видео:', checkOriginal.status);
+
+                const checkProcessed = await fetch(processedVideoUrl);
+                console.log('Статус обработанного видео:', checkProcessed.status);
+
+                if (!checkOriginal.ok) {
+                    throw new Error(`Оригинальное видео недоступно: ${checkOriginal.status}`);
+                }
+
+                if (!checkProcessed.ok) {
+                    throw new Error(`Обработанное видео недоступно: ${checkProcessed.status}`);
+                }
+
+                // Устанавливаем источники
+                originalVideo.src = originalVideoUrl;
+                processedVideo.src = processedVideoUrl;
+
+                // Добавляем обработчики событий для отладки
+                originalVideo.addEventListener('error', function(e) {
+                    console.error('Ошибка загрузки оригинального видео:', e);
+                    document.getElementById('originalInfo').innerHTML = '<span style="color: red;">Ошибка загрузки</span>';
+                });
+
+                processedVideo.addEventListener('error', function(e) {
+                    console.error('Ошибка загрузки обработанного видео:', e);
+                    document.getElementById('processedInfo').innerHTML = '<span style="color: red;">Ошибка загрузки</span>';
+                });
+
+                originalVideo.addEventListener('loadeddata', function() {
+                    console.log('Оригинальное видео загружено');
+                    const duration = originalVideo.duration;
+                    document.getElementById('originalInfo').textContent =
+                        `Длительность: ${formatTime(duration)} | Разрешение: ${originalVideo.videoWidth}x${originalVideo.videoHeight}`;
+                });
+
+                processedVideo.addEventListener('loadeddata', function() {
+                    console.log('Обработанное видео загружено');
+                    const duration = processedVideo.duration;
+                    document.getElementById('processedInfo').textContent =
+                        `Длительность: ${formatTime(duration)} | Разрешение: ${processedVideo.videoWidth}x${processedVideo.videoHeight}`;
+                });
+
+                // Загружаем видео
+                originalVideo.load();
+                processedVideo.load();
+
+                // Показываем секцию предпросмотра
+                document.getElementById('previewSection').style.display = 'block';
+                console.log('Секция предпросмотра показана');
+
+            } catch (error) {
+                console.error('Ошибка загрузки видео:', error);
+                showError('Ошибка загрузки видео: ' + error.message);
+            }
+        }
+
+        // Форматирование времени
+        function formatTime(seconds) {
+            if (!seconds || isNaN(seconds)) return '0:00';
+            const mins = Math.floor(seconds / 60);
+            const secs = Math.floor(seconds % 60);
+            return `${mins}:${secs.toString().padStart(2, '0')}`;
+        }
+
+        // Функции управления видео
+        function playPause(videoId) {
+            const video = document.getElementById(videoId);
+            if (video.paused) {
+                video.play().catch(e => console.error('Ошибка воспроизведения:', e));
+            } else {
+                video.pause();
+            }
+        }
+
+        function restartVideo(videoId) {
+            const video = document.getElementById(videoId);
+            video.currentTime = 0;
+            video.play().catch(e => console.error('Ошибка воспроизведения:', e));
+        }
+
+        function syncVideos() {
+            const originalVideo = document.getElementById('originalVideo');
+            const processedVideo = document.getElementById('processedVideo');
+
+            // Синхронизируем по времени оригинального видео
+            processedVideo.currentTime = originalVideo.currentTime;
+        }
+
+        function playBoth() {
+            const originalVideo = document.getElementById('originalVideo');
+            const processedVideo = document.getElementById('processedVideo');
+
+            originalVideo.play().catch(e => console.error('Ошибка воспроизведения оригинального видео:', e));
+            processedVideo.play().catch(e => console.error('Ошибка воспроизведения обработанного видео:', e));
+        }
+
+        function pauseBoth() {
+            const originalVideo = document.getElementById('originalVideo');
+            const processedVideo = document.getElementById('processedVideo');
+
+            originalVideo.pause();
+            processedVideo.pause();
+        }
+
+        // Показать результаты
+        async function showResults(taskId) {
+            try {
+                const response = await fetch(`/results/${taskId}`);
+                const data = await response.json();
+
+                if (data.error) {
+                    throw new Error(data.error);
+                }
+
+                processedFilename = data.output_filename;
+
+                let segmentsText = '';
+                if (data.removed_segments && data.removed_segments.length > 0) {
+                    segmentsText = '<h4>Удаленные сегменты (секунды):</h4><ul>';
+                    data.removed_segments.forEach((segment, index) => {
+                        segmentsText += `<li>${segment[0].toFixed(2)} - ${segment[1].toFixed(2)} сек</li>`;
+                    });
+                    segmentsText += '</ul>';
+                } else {
+                    segmentsText = '<p>Удаленные сегменты не обнаружены</p>';
+                }
+
+                document.getElementById('resultsContent').innerHTML = `
+                    <p><strong>Выходной файл:</strong> ${data.output_filename}</p>
+                    <p><strong>Всего кадров:</strong> ${data.total_frames}</p>
+                    <p><strong>Сохранено кадров:</strong> ${data.kept_frames}</p>
+                    <p><strong>Удалено кадров:</strong> ${data.removed_frames}</p>
+                    ${segmentsText}
+                `;
+
+                document.getElementById('downloadBtn').href = `/download/${taskId}`;
+                document.getElementById('downloadBtn').style.display = 'inline-block';
+                document.getElementById('resultsSection').style.display = 'block';
+
+                const processBtn = document.getElementById('processBtn');
+                processBtn.disabled = false;
+                processBtn.textContent = 'Начать обработку';
+
+            } catch (error) {
+                showError(error.message);
+            }
+        }
+
+        // Показать ошибку
+        function showError(message) {
+            document.getElementById('errorAlert').textContent = 'Ошибка: ' + message;
+            document.getElementById('errorAlert').style.display = 'block';
+
+            const processBtn = document.getElementById('processBtn');
+            processBtn.disabled = false;
+            processBtn.textContent = 'Начать обработку';
+            document.getElementById('statusText').textContent = 'Ошибка';
+        }
+    </script>
+</body>
+</html>
